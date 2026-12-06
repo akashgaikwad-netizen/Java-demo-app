@@ -66,16 +66,13 @@ pipeline {
         }
 
         stage('Static Code Analysis: SonarQube') {
-            when {
-                expression { params.action == 'create' }
-            }
-            steps {
+             steps {
                 script {
-                    def SonarQubecredentialsId = 'sonarqube-api'
-                    statiCodeAnalysis(SonarQubecredentialsId)
+                    statiCodeAnalysis()
                 }
             }
-        }
+         }
+        
 
         stage('Quality Gate Status Check: SonarQube') {
             when {
