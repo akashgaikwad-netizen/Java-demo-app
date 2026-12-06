@@ -1,3 +1,4 @@
+
 @Library('my-shared-library') _
 
 pipeline {
@@ -31,6 +32,7 @@ pipeline {
 
     stages {
 
+        // 1. Git Checkout
         stage('Git Checkout') {
             when {
                 expression { params.action == 'create' }
@@ -43,6 +45,7 @@ pipeline {
             }
         }
 
+        // 2. Maven Unit Testing
         stage('Unit Test Maven') {
             when {
                 expression { params.action == 'create' }
@@ -54,6 +57,7 @@ pipeline {
             }
         }
 
+        // 3. Maven Integration Testing
         stage('Integration Test Maven') {
             when {
                 expression { params.action == 'create' }
@@ -65,27 +69,31 @@ pipeline {
             }
         }
 
+        // 4. SonarQube Static Code Analysis
         stage('Static Code Analysis: SonarQube') {
-             steps {
+            when {
+                expression { params.action == 'create' }
+            }
+            steps {
                 script {
                     statiCodeAnalysis()
                 }
             }
-         }
-        
+        }
 
+        // 5. SonarQube Quality Gate
         stage('Quality Gate Status Check: SonarQube') {
             when {
                 expression { params.action == 'create' }
             }
             steps {
                 script {
-                    def SonarQubecredentialsId = 'sonarqube-api'
-                    QualityGateStatus(SonarQubecredentialsId)
+                    QualityGateStatus()
                 }
             }
         }
 
+        // 6. Maven Build
         stage('Maven Build') {
             when {
                 expression { params.action == 'create' }
@@ -97,6 +105,7 @@ pipeline {
             }
         }
 
+        // 7. Docker Image Build
         stage('Docker Image Build') {
             when {
                 expression { params.action == 'create' }
@@ -104,14 +113,15 @@ pipeline {
             steps {
                 script {
                     dockerBuild(
-                        "${params.ImageName}",
-                        "${params.ImageTag}",
-                        "${params.DockerHubUser}"
+                        params.ImageName,
+                        params.ImageTag,
+                        params.DockerHubUser
                     )
                 }
             }
         }
 
+        // 8. Trivy Docker Image Scan
         stage('Docker Image Scan: Trivy') {
             when {
                 expression { params.action == 'create' }
@@ -119,14 +129,15 @@ pipeline {
             steps {
                 script {
                     dockerImageScan(
-                        "${params.ImageName}",
-                        "${params.ImageTag}",
-                        "${params.DockerHubUser}"
+                        params.ImageName,
+                        params.ImageTag,
+                        params.DockerHubUser
                     )
                 }
             }
         }
 
+        // 9. Push Docker Image to DockerHub
         stage('Docker Image Push: DockerHub') {
             when {
                 expression { params.action == 'create' }
@@ -134,14 +145,15 @@ pipeline {
             steps {
                 script {
                     dockerImagePush(
-                        "${params.ImageName}",
-                        "${params.ImageTag}",
-                        "${params.DockerHubUser}"
+                        params.ImageName,
+                        params.ImageTag,
+                        params.DockerHubUser
                     )
                 }
             }
         }
 
+        // 10. Docker Image Cleanup
         stage('Docker Image Cleanup') {
             when {
                 expression { params.action == 'create' }
@@ -149,12 +161,43 @@ pipeline {
             steps {
                 script {
                     dockerImageCleanup(
-                        "${params.ImageName}",
-                        "${params.ImageTag}",
-                        "${params.DockerHubUser}"
+                        params.ImageName,
+                        params.ImageTag,
+                        params.DockerHubUser
+                    )
+                }
+            }
+        }
+
+        // 11. Delete Docker Image
+        stage('Delete Docker Image') {
+            when {
+                expression { params.action == 'delete' }
+            }
+            steps {
+                script {
+                    dockerImageCleanup(
+                        params.ImageName,
+                        params.ImageTag,
+                        params.DockerHubUser
                     )
                 }
             }
         }
     }
+
+    post {
+        success {
+            echo 'Pipeline executed successfully!'
+        }
+
+        failure {
+            echo 'Pipeline failed. Please check the Jenkins console output.'
+        }
+
+        always {
+            echo "Pipeline execution completed. Action: ${params.action}"
+        }
+    }
 }
+
